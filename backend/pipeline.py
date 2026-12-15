@@ -103,21 +103,20 @@ def run_check(filename: str, data: bytes, rubric: Rubric, progress: Progress,
             progress.queue_position = pos
 
         fully_automatic = len(facts) == len(rubric.criteria)
-        partial = False
-        if cloud and not fully_automatic:
-            from .llm import server_status
-            partial = server_status() != "ready"
+        partial = cloud and not fully_automatic and client is None
         if partial:
             parsed = {c.id: facts.get(c.id, ("pending", "Для оценки нужен сервер Ollama.")) for c in rubric.criteria}
             reviewed = 0
         elif fully_automatic:
             parsed, reviewed = facts, 0
         else:
-            ticket = gate.enter(on_pos)
+            if not cloud:
+                ticket = gate.enter(on_pos)
             progress.stage = 4
             parsed, reviewed = assess(rubric, work.text, code_info, facts, client, progress)
-            gate.leave(ticket)
-            ticket = None
+            if ticket is not None:
+                gate.leave(ticket)
+                ticket = None
 
         progress.stage = 6
         progress.result = build_result(parsed, [], rubric, code_info)
@@ -129,7 +128,7 @@ def run_check(filename: str, data: bytes, rubric: Rubric, progress: Progress,
                 f"Автоматически оценено пунктов: {len(facts)}. Повторно проверено моделью: {reviewed}.")
         progress.meta = Meta(work.filename, rubric.title,
                              datetime.now().strftime("%d.%m.%Y, %H:%M"),
-                             ("Автопроверка без ИИ" if fully_automatic or partial else config.MODEL), code_info.method)
+                             ("Автопроверка без ИИ" if fully_automatic or partial else ("qwen2.5:7b · браузер" if cloud else config.MODEL)), code_info.method)
     except CheckError as e:
         log.warning("check failed: %s (%s)", e.kind, e.detail)
         progress.error = e

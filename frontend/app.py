@@ -52,9 +52,23 @@ def reset():
 
 
 # ---------- шапка ----------
-status_bar()
 if cloud:
-    st.caption("Облачная версия. Настройки сохраняются на время сеанса. Без Ollama доступны автоматические критерии. Не загружайте личные данные.")
+    from frontend.browser_ollama import bridge, BrowserClient
+    bar = st.empty()
+    status = bridge(key="ollama_probe", data={"status":S.get("local_status","checking")},
+                    default={"status":"checking"}, on_status_change=lambda: None).status
+    S.local_status = status if status in ("ready","checking","blocked","offline","no_model") else "offline"
+    bar.markdown(ui.topbar(S.local_status, "qwen2.5:7b"), unsafe_allow_html=True)
+    if S.local_status != "ready":
+        with st.expander("Как подключить Ollama на этом компьютере"):
+            st.markdown("Запустите Ollama и установите модель командой `ollama pull qwen2.5:7b`. "
+                        "В Windows выполните [setup-ollama.cmd](https://github.com/ireckalov63-svg/test-lab/blob/main/setup-ollama.cmd) "
+                        "один раз. Разрешите браузеру доступ к локальной сети для этого сайта. "
+                        "Если доступ заблокирован, измените разрешения сайта и обновите страницу.")
+            st.caption("Без подключения работают только автоматические пункты. Скрипт разрешает этому сайту доступ к API Ollama.")
+    st.caption("Модель работает на вашем ПК. Файл и ответ обрабатываются также в Streamlit Cloud. Не загружайте личные данные.")
+else:
+    status_bar()
 with st.container(key="nav"):
     c1, c2, _ = st.columns([1, 1, 4])
     for col, page, label in ((c1, "check", "Проверка"), (c2, "labs", "Лабораторные")):
@@ -151,13 +165,21 @@ def screen_processing():
 
     if "active" not in p:
         p["active"] = Progress()
-        threading.Thread(target=run_check, args=(p["name"], p["data"], rubric, p["active"]), kwargs={"cloud":cloud}, daemon=True).start()
+        p["client"] = BrowserClient() if cloud and S.local_status == "ready" else None
+        threading.Thread(target=run_check, args=(p["name"], p["data"], rubric, p["active"]),
+                         kwargs={"cloud":cloud, "client":p["client"]}, daemon=True).start()
     progress = p["active"]
     slot = st.empty()
     while not progress.finished:
         slot.markdown(ui.steps(progress.stage, progress.queue_position, skip, int(time.time() - progress.started)),
                       unsafe_allow_html=True)
-        time.sleep(0.4)
+        if p["client"] and p["client"].step():
+            if st.button("Отменить проверку"):
+                reset()
+                st.rerun()
+            return
+        time.sleep(0.2)
+    p.pop("client", None)
     p.pop("active", None)
     S.job = progress
     go("error" if progress.error else "result")

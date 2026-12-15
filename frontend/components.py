@@ -25,9 +25,11 @@ LOGO = ('<svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rec
         '<path d="m14 16.5 2.3 2.3L20 14" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>')
 
 _STATUS = {
+    "checking": ("warn", "Поиск Ollama…", ""),
+    "blocked": ("warn", "Доступ к локальной сети запрещён", ""),
     "ready": ("ready", "Ассистент готов", "локальная модель"),
     "no_model": ("warn", "Модель не найдена", ""),
-    "offline": ("off", "Сервер модели недоступен", ""),
+    "offline": ("off", "Нет соединения с Ollama", ""),
 }
 
 
